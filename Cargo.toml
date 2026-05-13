@@ -1,6 +1,6 @@
 [package]
 name = "retryify"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Production-grade async retry with shared budgets, jittered backoff, and per-attempt timeouts"
 license = "MIT OR Apache-2.0"
