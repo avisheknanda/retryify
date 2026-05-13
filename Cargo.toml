@@ -1,0 +1,21 @@
+[package]
+name = "retryify"
+version = "0.1.0"
+edition = "2021"
+description = "Production-grade async retry with shared budgets, jittered backoff, and per-attempt timeouts"
+license = "MIT OR Apache-2.0"
+rust-version = "1.75"
+
+[dependencies]
+tokio = { version = "1", features = ["time", "sync", "rt"] }
+tracing = "0.1"
+parking_lot = "0.12"
+tower = { version = "0.4", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["time", "sync", "rt", "rt-multi-thread", "macros", "test-util"] }
+tracing-subscriber = "0.3"
+
+[features]
+default = []
+tower = ["dep:tower"]
