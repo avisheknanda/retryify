@@ -82,6 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(RetryError::AttemptTimeout) => eprintln!("Final attempt timed out"),
         Err(RetryError::CircuitOpen) => eprintln!("Circuit breaker open"),
         Err(RetryError::Cancelled) => eprintln!("Retry cancelled"),
+        Err(_) => eprintln!("Unknown retry error"),
     }
 
     Ok(())

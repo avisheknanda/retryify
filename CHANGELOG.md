@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0]
 
 ### Added
 - **Circuit breaker** (`CircuitBreaker`, `CircuitState`): a shared, cloneable
@@ -26,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wrapping any `tower::Service` with retry behavior.
 
 ### Changed
-- `RetryError` gained two variants (`CircuitOpen`, `Cancelled`). Exhaustive
-  matches on `RetryError` will need new arms.
+- `RetryError` gained two variants (`CircuitOpen`, `Cancelled`) and is now
+  `#[non_exhaustive]`. Matches on `RetryError` must include a wildcard arm;
+  future variants will no longer be breaking.
 - crates.io `description` and `keywords` updated to reflect the new feature set.
 - Dropped the formal MSRV declaration; the crate is developed and tested on
   stable Rust.

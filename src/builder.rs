@@ -16,7 +16,11 @@ use crate::predicate::{RetryDecision, RetryPredicate};
 use crate::telemetry::{NoopHook, OnRetry, RetryEvent, RetryStats, TracingHook};
 
 /// Error returned when all retry attempts are exhausted or a deadline is exceeded.
+///
+/// Marked `#[non_exhaustive]`: always include a wildcard arm when matching, so
+/// that future variants can be added without breaking your code.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum RetryError<E> {
     /// The task failed and no more retries are available (max_attempts exhausted).
     TaskFailed(E),
