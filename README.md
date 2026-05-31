@@ -56,6 +56,90 @@ retry(exponential()).with_full_jitter().budget(b).run(/* ... */);
 
 When the budget is exhausted, retries halt immediately — the strongest protection against retry storms.
 
+## Circuit breaker
+
+A budget caps the retry *ratio*, but still lets every caller make a first attempt against a dead dependency. A circuit breaker stops calls entirely once a dependency trips it, then probes for recovery:
+
+```rust
+use retryify::*;
+use std::time::Duration;
+
+let breaker = CircuitBreaker::builder()
+    .failure_threshold(5)               // trip after 5 consecutive failures
+    .cooldown(Duration::from_secs(30))  // stay open 30s, then half-open probe
+    .build();
+
+retry(exponential())
+    .with_full_jitter()
+    .circuit_breaker(breaker.clone())   // clone to share across retry sites
+    .run(predicate, || async { call_service().await })
+    .await;
+```
+
+When the breaker is open, `run()` returns `RetryError::CircuitOpen` without invoking the task. A `Stop` decision records success (closing it); a `Retry` decision records a failure (advancing it toward open). After the cooldown, a single probe is allowed through — success closes the breaker, failure re-opens it.
+
+## Cancellation
+
+Pass a `tokio_util::sync::CancellationToken` to abort an in-flight retry sequence (graceful shutdown, request cancellation). The token is checked before each attempt and races against both the running task and the inter-attempt sleep:
+
+```rust
+use retryify::*;
+use tokio_util::sync::CancellationToken;
+
+let token = CancellationToken::new();
+retry(exponential())
+    .with_full_jitter()
+    .cancel_on(token.clone())
+    .run(predicate, task)
+    .await; // returns Err(RetryError::Cancelled) if token fires
+
+// elsewhere: token.cancel();
+```
+
+## Retry statistics
+
+Use `run_with_stats()` to get aggregated [`RetryStats`] alongside the result — total attempts, elapsed time, and budget blocks:
+
+```rust
+let (result, stats) = retry(exponential())
+    .with_full_jitter()
+    .run_with_stats(predicate, task)
+    .await;
+
+println!("attempts={} elapsed={:?}", stats.total_attempts, stats.total_elapsed);
+```
+
+## Tower integration
+
+Enable the `tower` feature to wrap any `tower::Service` with retries. The inner service and request must be `Clone` (the tower convention — wrap shared state in `Arc`):
+
+```toml
+retryify = { version = "0.1", features = ["tower"] }
+```
+
+```rust
+use retryify::tower::RetryLayer;
+use retryify::{exponential, FullJitter, RetryDecision};
+use tower::service_fn;
+
+// Your downstream service (must be Clone — wrap shared state in Arc).
+let inner = service_fn(|req: u32| async move { Ok::<u32, &'static str>(req * 2) });
+
+let svc = tower::ServiceBuilder::new()
+    .layer(RetryLayer::new(
+        exponential().build(),
+        FullJitter,
+        5,
+        // The attempt arg needs an explicit type here, since the predicate's
+        // type isn't pinned until the wrapped service is called.
+        |result: &Result<u32, &'static str>, _attempt: u32| match result {
+            Err(_) => RetryDecision::Retry,
+            Ok(_) => RetryDecision::Stop,
+        },
+    ))
+    .service(inner);
+```
+
 ## Backoff strategies
 
 | Strategy | Formula | Use case |
@@ -79,9 +163,10 @@ constant(Duration::from_millis(500))
 
 | Strategy | Formula | Notes |
 |----------|---------|-------|
-| `FullJitter` | `rand(0, base)` | **AWS recommendation** — maximum decorrelation |
-| `EqualJitter` | `base/2 + rand(0, base/2)` | Guaranteed minimum spacing |
-| `NoJitter` | `base` | **Tests only** — correlated retries in production cause cascading failures |
+| `FullJitter` (`.with_full_jitter()`) | `rand(0, base)` | **AWS recommendation** — maximum decorrelation |
+| `EqualJitter` (`.with_equal_jitter()`) | `base/2 + rand(0, base/2)` | Guaranteed minimum spacing |
+| `NoJitter` (`.without_jitter()`) | `base` | **Tests only** — correlated retries in production cause cascading failures |
+| `SeededJitter::new(seed)` (`.jitter(...)`) | `rand(0, base)`, deterministic | Reproducible jitter for tests |
 
 The builder enforces jitter selection at compile time — you cannot accidentally forget it:
 
@@ -105,6 +190,18 @@ retry(exponential())
 **Why this matters:** A 5-second "timeout" could mean "cancel this one slow call and try again" or "give up on the entire operation." These are radically different behaviors. Making the distinction explicit prevents a class of outages where per-attempt timeouts were accidentally used as total deadlines (or vice versa).
 
 The total timeout also clamps sleep durations: if only 2 seconds remain in the budget, a 10-second backoff is reduced to 2 seconds.
+
+## Error reference
+
+`run()` and `run_with_stats()` return `Result<T, RetryError<E>>`, where `E` is your task's error type. The variants:
+
+| Variant | Meaning |
+|---------|---------|
+| `RetryError::TaskFailed(E)` | The sequence ended on a failing result — attempts exhausted, a `Stop` decision on an `Err`, or the budget blocked a retry; holds the underlying error. |
+| `RetryError::DeadlineExceeded` | The `total_timeout` elapsed before success. |
+| `RetryError::AttemptTimeout` | The final attempt exceeded its `per_attempt_timeout`. |
+| `RetryError::CircuitOpen` | The attached circuit breaker was open; the task was never invoked. |
+| `RetryError::Cancelled` | The attached `CancellationToken` fired before success. |
 
 ## Design decisions
 
@@ -142,9 +239,25 @@ Without a budget, `N` callers × `M` max_attempts = `N*M` requests hitting a fai
 .instrument()  // emits tracing::warn! at target "retryify"
 ```
 
+## Cargo features
+
+| Feature | Default | Description |
+|---------|---------|-------------|
+| _(core)_ | always on | Builder API, backoff, jitter, budget, circuit breaker, cancellation, telemetry. |
+| `tower` | off | `RetryLayer` / `RetryService` for wrapping a `tower::Service`. See [Tower integration](#tower-integration). |
+
+```toml
+# core only
+retryify = "0.1"
+
+# with the tower integration
+retryify = { version = "0.1", features = ["tower"] }
+```
+
 ## Minimum supported Rust version
 
-1.75 (for RPITIT support)
+Developed and tested on stable Rust. No formal MSRV is guaranteed — if you need
+to build on an older toolchain, pin a compatible version and open an issue.
 
 ## License
 

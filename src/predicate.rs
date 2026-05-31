@@ -42,7 +42,11 @@ where
 /// Marker trait for error types that can distinguish transient from permanent failures.
 ///
 /// Implement this once on your error type:
-/// ```ignore
+/// ```
+/// use retryify::IsTransient;
+///
+/// enum MyError { Timeout, ConnectionReset, BadRequest }
+///
 /// impl IsTransient for MyError {
 ///     fn is_transient(&self) -> bool {
 ///         matches!(self, MyError::Timeout | MyError::ConnectionReset)

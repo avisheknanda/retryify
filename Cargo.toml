@@ -2,22 +2,23 @@
 name = "retryify"
 version = "0.1.1"
 edition = "2021"
-description = "Production-grade async retry with shared budgets, jittered backoff, and per-attempt timeouts"
+description = "Production-grade async retry: shared budgets, circuit breaker, jittered backoff, dual timeouts, cancellation, and a tower Layer"
 license = "MIT OR Apache-2.0"
-rust-version = "1.75"
 repository = "https://github.com/avisheknanda/retryify"
-keywords = ["retry", "async", "backoff", "resilience", "distributed-systems"]
+keywords = ["retry", "backoff", "circuit-breaker", "resilience", "tower"]
 categories = ["asynchronous", "network-programming"]
 
 [dependencies]
-tokio = { version = "1", features = ["time", "sync", "rt"] }
+tokio = { version = "1", features = ["time", "sync", "rt", "macros"] }
 tracing = "0.1"
 parking_lot = "0.12"
-tower = { version = "0.4", optional = true }
+tower = { version = "0.4", default-features = false, features = ["util"], optional = true }
+tokio-util = { version = "0.7.18", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["time", "sync", "rt", "rt-multi-thread", "macros", "test-util"] }
 tracing-subscriber = "0.3"
+tower = { version = "0.4", features = ["util"] }
 
 [features]
 default = []

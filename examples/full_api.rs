@@ -80,6 +80,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(RetryError::TaskFailed(e)) => eprintln!("Failed: {e}"),
         Err(RetryError::DeadlineExceeded) => eprintln!("Total deadline exceeded"),
         Err(RetryError::AttemptTimeout) => eprintln!("Final attempt timed out"),
+        Err(RetryError::CircuitOpen) => eprintln!("Circuit breaker open"),
+        Err(RetryError::Cancelled) => eprintln!("Retry cancelled"),
     }
 
     Ok(())
